@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>College Memories — AI Batch 2023 - 26</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f3f4f6;
+      color: #1f2937;
+      min-height: 100vh;
+    }
+
+    /* Ambient Background Blur-to-Reveal Slideshow */
+    .bg-layer {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      filter: blur(28px) scale(1.12);
+      transform: scale(1.08);
+      transition: opacity 1.8s ease, filter 2.8s ease, transform 6s ease-out;
+    }
+    .bg-layer.reveal {
+      opacity: 1;
+      filter: blur(1px) scale(1);
+      transform: scale(1);
+    }
+    .bg-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background: rgba(248, 249, 250, 0.72);
+    }
+
+    /* Sidebar Toggle Button */
+    .menu-toggle {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      z-index: 30;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(10px);
+      color: #111827;
+      font-size: 1.2rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+      transition: background 0.2s ease;
+    }
+    .menu-toggle:hover { background: #ffffff; }
+
+    /* Left Sidebar */
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 240px;
+      height: 100vh;
+      padding: 76px 20px 28px;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(14px);
+      border-right: 1px solid rgba(0, 0, 0, 0.06);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 20;
+      transition: transform 0.3s ease;
+    }
+    body.sidebar-closed .sidebar {
+      transform: translateX(-100%);
+    }
+
+    .brand h2 { font-size: 1.35rem; font-weight: 700; margin-bottom: 4px; }
+    .brand p { color: #6b7280; font-size: 0.85rem; margin-bottom: 28px; }
+
+    .tabs {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tab {
+      text-align: left;
+      padding: 10px 14px;
+      border: none;
+      background: transparent;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.92rem;
+      color: #4b5563;
+      transition: all 0.2s ease;
+    }
+    .tab:hover { background: rgba(17, 24, 39, 0.06); color: #111827; }
+    .tab.active {
+      background: #111827;
+      color: #ffffff;
+      font-weight: 500;
+    }
+
+    .upload-open-btn {
+      width: 100%;
+      padding: 11px 16px;
+      background: #111827;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+    .upload-open-btn:hover { background: #374151; }
+
+    /* Main Content & Gallery Area */
+    .main-content {
+      margin-left: 240px;
+      padding: 24px 32px 32px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      transition: margin-left 0.3s ease, padding-top 0.3s ease;
+    }
+    body.sidebar-closed .main-content {
+      margin-left: 0;
+      padding-top: 64px;
+    }
+
+    .gallery {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      flex: 1;
+      align-content: start;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 20px;
+    }
+    .empty-msg {
+      grid-column: 1 / -1;
+      text-align: center;
+      color: #4b5563;
+      padding: 60px 0;
+    }
+    .card {
+      position: relative;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+      transition: transform 0.2s ease;
+      cursor: pointer;
+    }
+    .card:hover { transform: translateY(-4px); }
+    .card img, .card video {
+      width: 100%;
+      height: 210px;
+      object-fit: cover;
+      display: block;
+      background: #111827;
+    }
+    .video-badge {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(17, 24, 39, 0.72);
+      color: #ffffff;
+      font-size: 0.75rem;
+      padding: 4px 8px;
+      border-radius: 999px;
+      pointer-events: none;
+    }
+    .card-info {
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+    .card-title { font-weight: 500; }
+    .card-tag {
+      color: #6b7280;
+      font-size: 0.78rem;
+      background: #f3f4f6;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    /* Footer */
+    .site-footer {
+      width: 100%;
+      max-width: 1100px;
+      margin: 48px auto 0;
+      padding: 24px 20px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.8);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 14px;
+    }
+    .footer-content h3 {
+      font-size: 1.05rem;
+      color: #1E3A8A;
+      margin-bottom: 6px;
+    }
+    .footer-content p {
+      font-size: 0.88rem;
+      color: #4b5563;
+      margin-bottom: 12px;
+    }
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-bottom: 16px;
+    }
+    .footer-links a {
+      font-size: 0.86rem;
+      color: #1E3A8A;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .footer-links a:hover { text-decoration: underline; }
+    .footer-bottom {
+      border-top: 1px solid rgba(0, 0, 0, 0.06);
+      padding-top: 12px;
+      font-size: 0.8rem;
+      color: #6b7280;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    @media (max-width: 768px) {
+      .main-content { margin-left: 0; padding: 68px 16px 24px; }
+    }
+
+    /* Lightbox & Upload Modal */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 24, 39, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+    .overlay.open { display: flex; }
+
+    .lightbox-content { max-width: 900px; max-height: 88vh; text-align: center; }
+    .lightbox-content img, .lightbox-content video {
+      max-width: 100%;
+      max-height: 76vh;
+      border-radius: 10px;
+      object-fit: contain;
+    }
+    .lightbox-caption { color: #f9fafb; margin-top: 12px; font-size: 0.95rem; }
+    .lb-btn {
+      position: fixed;
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: none;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      font-size: 1.4rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lb-btn:hover { background: rgba(255, 255, 255, 0.28); }
+    .lb-close { top: 20px; right: 20px; }
+    .lb-prev { left: 20px; top: 50%; transform: translateY(-50%); }
+    .lb-next { right: 20px; top: 50%; transform: translateY(-50%); }
+
+    .modal-card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 400px;
+      border-radius: 14px;
+      padding: 24px;
+    }
+    .modal-card h2 { font-size: 1.2rem; margin-bottom: 16px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.85rem; color: #4b5563; margin-bottom: 5px; }
+    .field input, .field select {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+    .btn-secondary {
+      padding: 9px 16px;
+      border: 1px solid #d1d5db;
+      background: #ffffff;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-primary {
+      padding: 9px 18px;
+      border: none;
+      background: #111827;
+      color: #ffffff;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <!-- Background Blur-to-Reveal Layers -->
+  <div class="bg-layer" id="bgA"></div>
+  <div class="bg-layer" id="bgB"></div>
+  <div class="bg-scrim"></div>
+
+  <!-- Open / Close Sidebar Button -->
+  <button class="menu-toggle" id="menuToggle" aria-label="Toggle Menu">&#10005;</button>
+
+  <!-- Left Menu -->
+  <aside class="sidebar">
+    <div>
+      <div class="brand">
+        <h2>College Memories</h2>
+        <p>2023 – 2026</p>
+      </div>
+      <nav class="tabs" id="tabs">
+        <button class="tab active" data-album="all">All Memories</button>
+        <button class="tab" data-album="fests">Fests</button>
+        <button class="tab" data-album="teachers-day">Teachers' Day</button>
+        <button class="tab" data-album="farewell">Farewell</button>
+      </nav>
+    </div>
+    <button class="upload-open-btn" id="openUploadBtn">+ Upload Photo / Video</button>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <header>
+      <h1 style="
+        text-align: center;
+        font-family: 'Broadway', sans-serif;
+        font-size: 30px;
+        color: #1E3A8A;
+        letter-spacing: 3px;
+        margin: 20px 0;
+      ">
+        🎓 College Memories AI Batch 2023 - 26
+      </h1>
+    </header>
+
+    <div class="gallery" id="gallery"></div>
+
+    <footer class="site-footer">
+      <div class="footer-content">
+        <h3>CS &amp; AI Department</h3>
+        <p>Pithapur Raja's Government College (PRGC) - Innovating the Future</p>
+        <div class="footer-links">
+          <a href="https://en.wikipedia.org/wiki/P._R._Government_College" target="_blank" rel="noopener">About Us</a>
+          <a href="https://www.prgc.edu.in/index.php" target="_blank" rel="noopener">Official College Website</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>&copy; 2026 PRGC CS &amp; AI Department. All rights reserved.</p>
+        <p>&copy; Kartha -Karma -Kriya --&gt; Saimanikanta Pendem</p>
+      </div>
+    </footer>
+  </main>
+
+  <!-- Lightbox Viewer -->
+  <div class="overlay" id="lightbox">
+    <button class="lb-btn lb-close" id="lbClose">&times;</button>
+    <button class="lb-btn lb-prev" id="lbPrev">&#8249;</button>
+    <div class="lightbox-content">
+      <img id="lbImg" src="" alt="" style="display: none;" />
+      <video id="lbVideo" controls playsinline style="display: none;"></video>
+      <p class="lightbox-caption" id="lbCaption"></p>
+    </div>
+    <button class="lb-btn lb-next" id="lbNext">&#8250;</button>
+  </div>
+
+  <!-- Upload Modal -->
+  <div class="overlay" id="uploadModal">
+    <div class="modal-card">
+      <h2>Add a Memory</h2>
+      <form id="uploadForm">
+        <div class="field">
+          <label>Photo or Video (max 25 MB)</label>
+          <input type="file" id="photoFile" accept="image/*,video/*" required />
+        </div>
+        <div class="field">
+          <label>Caption / Title</label>
+          <input type="text" id="photoTitle" placeholder="e.g. Annual Fest Night" required />
+        </div>
+        <div class="field">
+          <label>Album</label>
+          <select id="photoAlbum">
+            <option value="fests">Fests</option>
+            <option value="teachers-day">Teachers' Day</option>
+            <option value="farewell">Farewell</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="cancelUploadBtn">Cancel</button>
+          <button type="submit" class="btn-primary" id="submitUploadBtn">Upload</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // PASTE YOUR SUPABASE ANON KEY BELOW
+    const SUPABASE_URL = "https://rjnidcfbctukmwmbkdti.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJqbmlkY2ZiY3R1a213bWJrZHRpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwNTI1NDgsImV4cCI6MjExMjYyODU0OH0.KSxXMxZMENXe6NjQZrmpb5RabTnY2pTzGx6_i-i-2sk";
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let photos = [];
+    let currentAlbum = "all";
+    let currentFiltered = [];
+    let currentIndex = 0;
+
+    const gallery = document.getElementById("gallery");
+    const lightbox = document.getElementById("lightbox");
+    const lbImg = document.getElementById("lbImg");
+    const lbVideo = document.getElementById("lbVideo");
+    const lbCaption = document.getElementById("lbCaption");
+    const uploadModal = document.getElementById("uploadModal");
+    const uploadForm = document.getElementById("uploadForm");
+    const submitBtn = document.getElementById("submitUploadBtn");
+    const menuToggle = document.getElementById("menuToggle");
+
+    // Sidebar Toggle
+    menuToggle.addEventListener("click", () => {
+      const isClosed = document.body.classList.toggle("sidebar-closed");
+      menuToggle.innerHTML = isClosed ? "&#9776;" : "&#10005;";
+    });
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function isVideoUrl(url) {
+      return /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url);
+    }
+
+    // Background Blur-to-Reveal Slideshow (uses photos only)
+    let bgTimer = null;
+    let bgIndex = 0;
+    let useLayerA = true;
+    const bgA = document.getElementById("bgA");
+    const bgB = document.getElementById("bgB");
+
+    function showNextBg(imageList) {
+      if (imageList.length === 0) return;
+      const url = imageList[bgIndex % imageList.length].url;
+      bgIndex++;
+
+      const incoming = useLayerA ? bgA : bgB;
+      const outgoing = useLayerA ? bgB : bgA;
+      useLayerA = !useLayerA;
+
+      incoming.classList.remove("reveal");
+      incoming.style.backgroundImage = `url("${url}")`;
+      void incoming.offsetWidth;
+      incoming.classList.add("reveal");
+      outgoing.classList.remove("reveal");
+    }
+
+    function startBgSlideshow() {
+      if (bgTimer) clearInterval(bgTimer);
+      const imageList = photos.filter(p => !isVideoUrl(p.url));
+      if (imageList.length === 0) return;
+      showNextBg(imageList);
+      if (imageList.length > 1) {
+        bgTimer = setInterval(() => showNextBg(imageList), 6000);
+      }
+    }
+
+    async function loadPhotos() {
+      gallery.innerHTML = `<p class="empty-msg">Loading memories...</p>`;
+      const { data, error } = await db
+        .from("photos")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        gallery.innerHTML = `<p class="empty-msg">Could not load memories. Check your Supabase key.</p>`;
+        return;
+      }
+      photos = data || [];
+      renderPhotos(currentAlbum);
+      startBgSlideshow();
+    }
+
+    function renderPhotos(filter) {
+      currentAlbum = filter;
+      currentFiltered = filter === "all"
+        ? photos
+        : photos.filter(p => p.album === filter);
+
+      if (currentFiltered.length === 0) {
+        gallery.innerHTML = `<p class="empty-msg">No memories in this album yet. Click "+ Upload Photo / Video" to add one!</p>`;
+        return;
+      }
+
+      gallery.innerHTML = currentFiltered.map((item, index) => {
+        const mediaHtml = isVideoUrl(item.url)
+          ? `<video src="${item.url}#t=0.5" muted playsinline preload="metadata"></video><span class="video-badge">&#9654; Video</span>`
+          : `<img src="${item.url}" alt="${escapeHtml(item.title)}" loading="lazy" />`;
+
+        return `
+          <div class="card" onclick="openLightbox(${index})">
+            ${mediaHtml}
+            <div class="card-info">
+              <span class="card-title">${escapeHtml(item.title)}</span>
+              <span class="card-tag">${escapeHtml(item.album.replace("-", " "))}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function compressImage(file, maxWidth = 1400) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(resolve, "image/jpeg", 0.82);
+        };
+        img.src = URL.createObjectURL(file);
+      });
+    }
+
+    uploadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const file = document.getElementById("photoFile").files[0];
+      const title = document.getElementById("photoTitle").value.trim();
+      const album = document.getElementById("photoAlbum").value;
+      const isVideo = file.type.startsWith("video/");
+
+      if (isVideo && file.size > 25 * 1024 * 1024) {
+        alert("Please keep videos under 25 MB.");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Uploading...";
+
+      let fileToUpload = file;
+      let fileName = "";
+      let contentType = file.type;
+
+      if (isVideo) {
+        const ext = file.name.split(".").pop().toLowerCase() || "mp4";
+        fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      } else {
+        fileToUpload = await compressImage(file);
+        fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+        contentType = "image/jpeg";
+      }
+
+      const { error: uploadError } = await db.storage
+        .from("memories")
+        .upload(fileName, fileToUpload, { contentType });
+
+      if (uploadError) {
+        alert("Upload failed: " + uploadError.message);
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Upload";
+        return;
+      }
+
+      const { data: urlData } = db.storage.from("memories").getPublicUrl(fileName);
+      const { error: dbError } = await db
+        .from("photos")
+        .insert([{ title, album, url: urlData.publicUrl }]);
+
+      if (dbError) {
+        alert("Database error: " + dbError.message);
+      }
+
+      uploadForm.reset();
+      uploadModal.classList.remove("open");
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Upload";
+      loadPhotos();
+    });
+
+    function openLightbox(index) {
+      currentIndex = index;
+      updateLightbox();
+      lightbox.classList.add("open");
+    }
+
+    function updateLightbox() {
+      const item = currentFiltered[currentIndex];
+      lbVideo.pause();
+      if (isVideoUrl(item.url)) {
+        lbImg.style.display = "none";
+        lbVideo.style.display = "block";
+        lbVideo.src = item.url;
+      } else {
+        lbVideo.style.display = "none";
+        lbVideo.src = "";
+        lbImg.style.display = "block";
+        lbImg.src = item.url;
+      }
+      lbCaption.textContent = item.title;
+    }
+
+    function closeLightbox() {
+      lbVideo.pause();
+      lbVideo.src = "";
+      lightbox.classList.remove("open");
+    }
+
+    function showNext(step) {
+      currentIndex = (currentIndex + step + currentFiltered.length) % currentFiltered.length;
+      updateLightbox();
+    }
+
+    document.getElementById("lbClose").onclick = closeLightbox;
+    document.getElementById("lbPrev").onclick = () => showNext(-1);
+    document.getElementById("lbNext").onclick = () => showNext(1);
+    lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
+
+    document.getElementById("openUploadBtn").onclick = () => uploadModal.classList.add("open");
+    document.getElementById("cancelUploadBtn").onclick = () => uploadModal.classList.remove("open");
+    uploadModal.addEventListener("click", (e) => { if (e.target === uploadModal) uploadModal.classList.remove("open"); });
+
+    document.addEventListener("keydown", (e) => {
+      if (!lightbox.classList.contains("open")) return;
+      if (e.key === "Escape") closeLightbox();
+      if (e.key === "ArrowRight") showNext(1);
+      if (e.key === "ArrowLeft") showNext(-1);
+    });
+
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.addEventListener("click", () => {
+        document.querySelector(".tab.active").classList.remove("active");
+        tab.classList.add("active");
+        renderPhotos(tab.dataset.album);
+      });
+    });
+
+    loadPhotos();
+  </script>
+</body>
+</html>
